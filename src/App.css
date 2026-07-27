@@ -1,0 +1,556 @@
+.app-shell {
+  font-family: -apple-system, "Segoe UI", "맑은 고딕", sans-serif;
+}
+
+.tab-nav {
+  display: flex;
+  gap: 4px;
+  padding: 12px 20px 0;
+  background: #fafafa;
+  border-bottom: 1px solid #e0e0e0;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.tab-btn {
+  background: none;
+  border: none;
+  padding: 12px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #888;
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
+  margin: 0;
+  width: auto;
+}
+
+.tab-btn.active {
+  color: #6d5bd0;
+  border-bottom: 3px solid #6d5bd0;
+}
+
+.tab-btn:hover {
+  color: #6d5bd0;
+}
+
+.app-container {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 40px 20px;
+  text-align: left;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.secondary-btn {
+  width: auto;
+  margin-top: 0;
+  padding: 10px 16px;
+  background: #eee;
+  color: #333;
+  font-size: 13px;
+}
+
+/* ─── 위기 지표 카드 ─── */
+.indicator-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.indicator-card {
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.indicator-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.indicator-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #333;
+}
+
+.indicator-badge {
+  font-size: 11px;
+  color: white;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+
+.indicator-value {
+  font-size: 24px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.indicator-desc {
+  font-size: 12px;
+  color: #888;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.indicator-date {
+  display: block;
+  font-size: 11px;
+  color: #aaa;
+  margin-bottom: 6px;
+}
+
+.uninversion-warning {
+  font-size: 12px;
+  color: #a61b1b;
+  background: #fdeaea;
+  border-left: 3px solid #d64545;
+  padding: 8px 10px;
+  border-radius: 6px;
+  margin: 8px 0;
+  line-height: 1.5;
+}
+
+/* ─── 자동완성 드롭다운 ─── */
+.autocomplete-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  max-height: 280px;
+  overflow-y: auto;
+  margin-top: 4px;
+}
+
+.autocomplete-item {
+  padding: 10px 14px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #f0f0f0;
+  font-size: 14px;
+}
+
+.autocomplete-item:hover {
+  background: #f7f6fc;
+}
+
+.autocomplete-item:last-child {
+  border-bottom: none;
+}
+
+.autocomplete-meta {
+  font-size: 12px;
+  color: #999;
+}
+
+/* ─── 스크리너 탭 ─── */
+.screener-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.screener-tab-btn {
+  width: auto;
+  margin: 0;
+  padding: 10px 16px;
+  background: none;
+  color: #888;
+  font-weight: 600;
+  font-size: 13px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+
+.screener-tab-btn.active {
+  color: #6d5bd0;
+  border-bottom: 2px solid #6d5bd0;
+}
+
+/* ─── 지표 필터 그리드 (핀비즈 스타일 - 촘촘하게) ─── */
+.metric-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 10px;
+  margin-bottom: 16px;
+}
+
+.metric-filter-grid .field {
+  min-width: 0; /* 그리드 안에서 내용이 넘칠 때 줄어들 수 있게 */
+}
+
+.metric-filter-grid select,
+.metric-filter-grid input {
+  padding: 6px 8px;
+  font-size: 12.5px;
+}
+
+.metric-filter-grid .metric-label-wrap {
+  margin-bottom: 3px;
+}
+
+.metric-filter-grid .metric-label-btn {
+  font-size: 12px;
+}
+
+.metric-filter-grid .minmax-row input {
+  min-width: 0; /* flex 안에서 좁은 칸도 안 밀려나오게 */
+}
+
+/* ─── 원클릭 프리셋 스크린 버튼 ─── */
+.preset-screen-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.preset-screen-btn {
+  width: auto;
+  margin: 0;
+  padding: 8px 14px;
+  background: #f0edfa;
+  color: #6d5bd0;
+  border: 1px solid #d8d0f5;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 20px;
+}
+
+.preset-screen-btn:hover {
+  background: #6d5bd0;
+  color: white;
+}
+
+/* ─── 활성 필터 요약 칩 ─── */
+.active-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 10px 0 16px;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #eef0ff;
+  color: #444;
+  font-size: 12px;
+  padding: 4px 8px 4px 10px;
+  border-radius: 14px;
+}
+
+.filter-chip button {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: #888;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.filter-chip button:hover {
+  color: #d64545;
+}
+
+.reset-filters-btn {
+  width: auto;
+  margin: 0;
+  padding: 4px 10px;
+  background: none;
+  color: #d64545;
+  font-size: 12px;
+  border: 1px solid #f0c8c8;
+  border-radius: 14px;
+}
+
+/* ─── 정렬 가능한 테이블 헤더 ─── */
+.sortable-th {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.sortable-th:hover {
+  color: #6d5bd0;
+}
+
+/* ─── 결과 셀 색상 (좋음/나쁨) ─── */
+.cell-good {
+  background: #eafaf0;
+  color: #1e7d3d;
+  font-weight: 600;
+}
+
+.cell-bad {
+  background: #fdeeee;
+  color: #b23b3b;
+  font-weight: 600;
+}
+
+/* ─── 추가 컬럼 토글 ─── */
+.extra-col-toggle-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.extra-col-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #666;
+  cursor: pointer;
+}
+
+.minmax-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.minmax-row input {
+  width: 100%;
+}
+
+/* ─── 지표 라벨 + 도움말 팝업 ─── */
+.metric-label-wrap {
+  position: relative;
+  margin-bottom: 6px;
+}
+
+.metric-label-btn {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: #333;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.info-icon {
+  color: #6d5bd0;
+  font-size: 12px;
+}
+
+.metric-tooltip {
+  position: absolute;
+  z-index: 10;
+  top: 22px;
+  left: 0;
+  width: 260px;
+  background: #333;
+  color: #f5f5f5;
+  font-size: 12px;
+  line-height: 1.6;
+  padding: 12px;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.metric-tooltip-close {
+  display: block;
+  width: auto;
+  margin: 8px 0 0 auto;
+  padding: 2px 10px;
+  background: #555;
+  color: white;
+  font-size: 11px;
+  border-radius: 4px;
+}
+
+/* ─── 스크리너 테이블 ─── */
+.screener-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.screener-table th,
+.screener-table td {
+  padding: 10px 8px;
+  text-align: left;
+  border-bottom: 1px solid #eee;
+}
+
+.screener-table th {
+  color: #888;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+/* ─── 수동 입력 지표 ─── */
+.manual-input {
+  font-size: 22px;
+  font-weight: 700;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  padding: 4px 8px;
+  width: 100px;
+  margin-bottom: 4px;
+}
+
+.manual-tag {
+  display: inline-block;
+  font-size: 10px;
+  color: #999;
+  background: #f0f0f0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-left: 8px;
+}
+
+.avg-score-display {
+  text-align: center;
+  font-size: 15px;
+  color: #444;
+  margin-top: -8px;
+}
+
+.avg-score-display strong {
+  font-size: 18px;
+  color: #6d5bd0;
+}
+
+h1 {
+  font-size: 28px;
+  margin-bottom: 8px;
+}
+
+.subtitle {
+  color: #666;
+  font-size: 14px;
+  margin-bottom: 24px;
+  line-height: 1.5;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.field-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 6px;
+  margin-top: 14px;
+}
+
+select,
+input[type="text"],
+input[type="date"],
+input[type="number"] {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.strategy-desc {
+  font-size: 13px;
+  color: #888;
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.field {
+  flex: 1;
+  min-width: 140px;
+}
+
+button {
+  margin-top: 24px;
+  width: 100%;
+  padding: 14px;
+  background: #6d5bd0;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  background: #bbb;
+  cursor: not-allowed;
+}
+
+.result-card h2 {
+  font-size: 18px;
+  margin-bottom: 16px;
+}
+
+.result-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.result-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.result-label {
+  font-size: 12px;
+  color: #888;
+}
+
+.result-value {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.result-value.positive {
+  color: #d64545;
+}
+
+.result-value.negative {
+  color: #3366cc;
+}
