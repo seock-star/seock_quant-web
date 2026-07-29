@@ -1,86 +1,82 @@
-// ─── 전략 목록 정의 ───────────────────────────────────────
-// 여기에 전략을 추가하면 화면 드롭다운/파라미터 입력칸에 자동 반영됨
-// (App.jsx는 이 파일만 보고 화면을 그림 - 로직 추가할 때 여기만 수정하면 됨)
-
 export const STRATEGIES = {
-  ma_cross: {
-    label: "이동평균 교차 전략",
-    description:
-      "단기 이평선이 장기 이평선을 위로 뚫으면 매수, 아래로 뚫으면 매도",
+  buy_hold: {
+    label: "매수 후 보유",
+    category: "가격 기반",
+    description: "첫 거래일부터 종목을 보유합니다. 다른 전략의 기준선으로 사용합니다.",
+    available: true,
+    params: [],
+  },
+  ma_trend: {
+    label: "추세 필터",
+    category: "가격 기반",
+    description: "전일 종가가 장기 이동평균 위일 때만 보유합니다.",
+    available: true,
     params: [
-      { key: "shortPeriod", label: "단기 이평 기간(일)", default: 5 },
-      { key: "longPeriod", label: "장기 이평 기간(일)", default: 20 },
+      { key: "trendDays", label: "이동평균 거래일", default: 200, min: 20, max: 300 },
     ],
   },
-  rsi: {
-    label: "RSI 과매수/과매도 전략",
-    description: "RSI가 기준선 아래로 떨어지면 매수, 위로 올라가면 매도",
+  absolute_momentum: {
+    label: "절대 모멘텀",
+    category: "가격 기반",
+    description: "전일 기준 장기 수익률이 0%보다 높을 때만 보유합니다.",
+    available: true,
     params: [
-      { key: "period", label: "RSI 계산 기간(일)", default: 14 },
-      { key: "buyBelow", label: "매수 기준값 (이하)", default: 30 },
-      { key: "sellAbove", label: "매도 기준값 (이상)", default: 70 },
+      { key: "momentumDays", label: "모멘텀 거래일", default: 252, min: 20, max: 300 },
     ],
   },
-  value: {
-    label: "가치투자 스타일 (PER/PBR)",
-    description: "PER, PBR이 기준 이하로 저평가되면 매수",
+  dual_momentum: {
+    label: "듀얼 모멘텀",
+    category: "가격 기반",
+    description: "절대 수익률이 양수이고 KOSPI200 ETF보다 강할 때만 보유합니다.",
+    available: true,
     params: [
-      { key: "maxPer", label: "최대 PER", default: 10 },
-      { key: "maxPbr", label: "최대 PBR", default: 1 },
+      { key: "momentumDays", label: "모멘텀 거래일", default: 252, min: 20, max: 300 },
     ],
   },
-  macd: {
-    label: "MACD 전략",
-    description:
-      "MACD선이 시그널선을 위로 뚫으면 매수, 아래로 뚫으면 매도 (추세 추종)",
+  defensive_trend: {
+    label: "방어형 추세·모멘텀",
+    category: "가격 기반",
+    description: "장기 추세와 절대 모멘텀 조건을 모두 만족할 때만 보유합니다.",
+    available: true,
     params: [
-      { key: "shortPeriod", label: "단기 EMA 기간", default: 12 },
-      { key: "longPeriod", label: "장기 EMA 기간", default: 26 },
-      { key: "signalPeriod", label: "시그널선 기간", default: 9 },
+      { key: "trendDays", label: "이동평균 거래일", default: 200, min: 20, max: 300 },
+      { key: "momentumDays", label: "모멘텀 거래일", default: 252, min: 20, max: 300 },
     ],
   },
-  bollinger: {
-    label: "볼린저밴드 전략",
-    description:
-      "주가가 하단 밴드를 터치하면 매수, 상단 밴드를 터치하면 매도 (평균회귀)",
-    params: [
-      { key: "period", label: "이동평균 기간(일)", default: 20 },
-      { key: "stdDev", label: "표준편차 배수", default: 2 },
-    ],
+  value_quality: {
+    label: "저평가 + 퀄리티 복합",
+    category: "재무 기반",
+    description: "PER·PBR·P/FCF·ROE·ROIC 순위를 결합합니다.",
+    available: false,
+    unavailableReason: "공시일 기준 과거 재무 스냅샷 구축 필요",
+    params: [],
   },
-  breakout_52w: {
-    label: "52주 신고가 돌파 전략",
-    description: "최근 52주 최고가를 갱신하며 돌파하면 매수 (모멘텀 추종)",
-    params: [
-      { key: "lookbackWeeks", label: "돌파 기준 기간(주)", default: 52 },
-      { key: "stopLossPct", label: "손절 기준(%)", default: 8 },
-    ],
+  magic_formula: {
+    label: "Magic Formula",
+    category: "재무 기반",
+    description: "이익수익률과 투하자본수익률 순위를 결합합니다.",
+    available: false,
+    unavailableReason: "과거 EV·EBIT·투하자본 데이터 구축 필요",
+    params: [],
   },
-  stochastic: {
-    label: "스토캐스틱 오실레이터 전략",
-    description:
-      "%K가 과매도 구간에서 %D를 상향 돌파하면 매수, 과매수 구간에서 하향 돌파하면 매도",
-    params: [
-      { key: "kPeriod", label: "%K 기간", default: 14 },
-      { key: "dPeriod", label: "%D 기간(이동평균)", default: 3 },
-      { key: "oversold", label: "과매도 기준값", default: 20 },
-      { key: "overbought", label: "과매수 기준값", default: 80 },
-    ],
+  piotroski: {
+    label: "Piotroski F-Score",
+    category: "재무 기반",
+    description: "수익성·레버리지·효율성의 9개 신호로 재무 건전성을 평가합니다.",
+    available: false,
+    unavailableReason: "연속된 과거 공시 재무제표 구축 필요",
+    params: [],
   },
-  oneil_rs: {
-    label: "윌리엄 오닐 RS 점수 전략",
-    description:
-      "시장 대비 상대강도(RS)가 상위 기준 이상인 종목을 매수 (강세 종목 추종)",
-    params: [
-      { key: "rsPeriod", label: "RS 계산 기간(일)", default: 252 },
-      { key: "minRsRank", label: "최소 RS 랭크(0~100)", default: 80 },
-    ],
+  value_momentum: {
+    label: "가치 + 모멘텀",
+    category: "재무 기반",
+    description: "가치 순위와 중기 가격 모멘텀 순위를 결합합니다.",
+    available: false,
+    unavailableReason: "과거 시점 종목 유니버스와 재무 스냅샷 구축 필요",
+    params: [],
   },
 };
 
-// 벤치마크 선택 목록 (그래프에서 전략 성과와 비교할 지수)
 export const BENCHMARKS = {
-  kospi: { label: "KOSPI" },
-  sp500: { label: "S&P 500" },
-  none: { label: "비교 안 함" },
+  kospi200: { label: "KOSPI 200 ETF (069500)", ticker: "069500" },
 };

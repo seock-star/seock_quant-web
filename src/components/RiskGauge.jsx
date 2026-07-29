@@ -14,7 +14,7 @@ function arcPath(cx, cy, r, startAngle, endAngle) {
   return `M ${start.x} ${start.y} A ${r} ${r} 0 0 1 ${end.x} ${end.y}`;
 }
 
-function RiskGauge({ score, label, colorMap }) {
+function RiskGauge({ score, label }) {
   const cx = 150;
   const cy = 150;
   const r = 110;

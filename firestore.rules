@@ -1,0 +1,96 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function groupDocument(groupId) {
+      return get(
+        /databases/$(database)/documents/portfolioGroups/$(groupId)
+      );
+    }
+
+    function isGroupMember(groupId) {
+      return signedIn()
+        && request.auth.uid in groupDocument(groupId).data.memberUids;
+    }
+
+    // Public market data is read-only. Trusted Cloud Functions use Admin SDK.
+    match /stockData/{document=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /userProfiles/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Profiles used by the Flutter portfolio app.
+    match /users/{uid} {
+      allow get: if signedIn() && (
+        request.auth.uid == uid
+        || request.auth.uid in resource.data.get('friends', [])
+        || (
+          resource.data.get('groupId', '') != ''
+          && isGroupMember(resource.data.groupId)
+        )
+      );
+      allow list: if false;
+
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == request.auth.uid;
+
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == resource.data.uid;
+
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /portfolioGroups/{groupId} {
+      // A new group must start with the authenticated creator as its owner
+      // and only member.
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.memberUids is list
+        && request.resource.data.memberUids.size() == 1
+        && request.resource.data.memberUids[0] == request.auth.uid;
+
+      // Use resource directly for the parent document to avoid a recursive
+      // access call while evaluating a group read.
+      allow get: if signedIn()
+        && request.auth.uid in resource.data.memberUids;
+      allow list: if false;
+
+      // Members can edit portfolio content, but membership and invite
+      // authority are changed only by trusted Cloud Functions.
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.memberUids
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.inviteCode == resource.data.inviteCode
+        && request.resource.data.memberUids == resource.data.memberUids;
+
+      allow delete: if signedIn()
+        && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Announcements, trash, screenshots and realPortfolio records inherit
+    // membership from their parent portfolio group.
+    match /portfolioGroups/{groupId}/{document=**} {
+      allow read, create, update, delete: if isGroupMember(groupId);
+    }
+
+    // Operational, historical and quota collections remain server/admin only.
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

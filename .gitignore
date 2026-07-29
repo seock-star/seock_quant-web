@@ -11,6 +11,15 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+functions/.env
+.firebase/
+playwright-report/
+test-results/
+
+# Office/editor temporary files
+~$*
+~WRL*.tmp
 
 # Editor directories and files
 .vscode/*

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "../firebase";
-import { INDICATORS, evaluateStatus, calculateOverallRisk } from "../indicators";
+import { calculateOverallRisk } from "../indicators";
 
 // ─── 신호등 색상/라벨 ────────────────────────────────────────
 const LIGHT_COLOR = { pass: "#2e9e44", warn: "#e0a800", fail: "#d64545", na: "#999" };
@@ -33,14 +33,22 @@ const FUNDAMENTAL_CHECKS = [
     check: (s) => (s.debtRatio == null ? "na" : s.debtRatio < 1.0 ? "pass" : s.debtRatio < 2.0 ? "warn" : "fail"),
   },
   {
-    label: "당좌비율 120~160%",
-    detail: () => "데이터 없음 (아직 미수집 - 다음 단계에서 추가 예정)",
-    check: () => "na",
+    label: "유동비율 120~160%",
+    detail: (s) => (s.currentRatio != null ? `현재 ${s.currentRatio}%` : "데이터 없음"),
+    check: (s) =>
+      s.currentRatio == null
+        ? "na"
+        : s.currentRatio >= 120 && s.currentRatio <= 160
+          ? "pass"
+          : s.currentRatio >= 100
+            ? "warn"
+            : "fail",
   },
   {
     label: "PEG 1 이하",
-    detail: () => "데이터 없음 (아직 미수집 - 다음 단계에서 추가 예정)",
-    check: () => "na",
+    detail: (s) =>
+      s.peg != null ? `현재 ${s.peg} (과거 순이익 성장률 기준)` : "데이터 없음",
+    check: (s) => (s.peg == null ? "na" : s.peg <= 1 ? "pass" : "fail"),
   },
   {
     label: "ROE 15% 이상",
@@ -49,8 +57,8 @@ const FUNDAMENTAL_CHECKS = [
   },
   {
     label: "ROIC (투하자본이익률)",
-    detail: () => "데이터 없음 (아직 미수집 - 다음 단계에서 추가 예정)",
-    check: () => "na",
+    detail: (s) => (s.roic != null ? `현재 ${s.roic}%` : "데이터 없음"),
+    check: (s) => (s.roic == null ? "na" : s.roic >= 10 ? "pass" : "fail"),
   },
   {
     label: "PER (참고용 - 업종/S&P 평균 비교는 추후 지원)",
@@ -73,8 +81,8 @@ const TECHNICAL_CHECKS = [
   },
   {
     label: "VA 오실레이터 0선 위",
-    detail: () => "데이터 없음 (아직 미수집 - 다음 단계에서 추가 예정)",
-    check: () => "na",
+    detail: (s) => (s.vaOscillator != null ? `현재 ${s.vaOscillator}` : "데이터 없음"),
+    check: (s) => (s.vaOscillator == null ? "na" : s.vaOscillator > 0 ? "pass" : "fail"),
   },
   {
     label: "볼린저밴드 위치 (하단 근처 = 저점 매수 기회)",
@@ -106,8 +114,18 @@ const TECHNICAL_CHECKS = [
   },
   {
     label: "피보나치 되돌림 0.5 / 전고점 지지선",
-    detail: () => "데이터 없음 (분봉 데이터 필요 - 다음 단계에서 추가 예정)",
-    check: () => "na",
+    detail: (s) =>
+      s.fibNearestLevel
+        ? `가장 가까운 ${s.fibNearestLevel}%선 · 거리 ${s.fibDistancePct}%`
+        : "데이터 없음",
+    check: (s) =>
+      s.fibDistancePct == null
+        ? "na"
+        : Math.abs(s.fibDistancePct) <= 3
+          ? "pass"
+          : Math.abs(s.fibDistancePct) <= 7
+            ? "warn"
+            : "fail",
   },
 ];
 
@@ -143,7 +161,6 @@ function BuyCheckpointPage() {
   // 입력할 때마다 0.4초 대기 후 검색 (매 글자마다 서버 호출하지 않도록)
   useEffect(() => {
     if (!searchText.trim()) {
-      setSuggestions([]);
       return;
     }
     const timer = setTimeout(async () => {
@@ -232,7 +249,7 @@ function BuyCheckpointPage() {
 
       // 한국 종목은 배치에 재무비율이 없어서, DART에서 받은 값을 2단계 체크용 stock 객체에 합침
       const enrichedStock =
-        market === "kr" && micro?.financials
+        micro?.financials
           ? { ...stock, ...micro.financials }
           : stock;
 
@@ -284,6 +301,7 @@ function BuyCheckpointPage() {
             value={searchText}
             onChange={(e) => {
               setSearchText(e.target.value);
+              if (!e.target.value.trim()) setSuggestions([]);
               setShowSuggestions(true);
             }}
             onFocus={() => setShowSuggestions(true)}
@@ -364,6 +382,7 @@ function BuyCheckpointPage() {
           <div className="card">
             <h2>2단계: 펀더멘탈 & 가치평가</h2>
             <CheckList results={report.fundamentalResults} />
+            <FcfValuation valuation={report.micro?.valuation} />
           </div>
 
           {/* ─── 3단계: 기술적 타이밍 ─── */}
@@ -389,6 +408,185 @@ function BuyCheckpointPage() {
   );
 }
 
+function formatValuationMoney(value, currency) {
+  if (!Number.isFinite(Number(value))) return "—";
+  return new Intl.NumberFormat(currency === "KRW" ? "ko-KR" : "en-US", {
+    style: "currency",
+    currency: currency || "USD",
+    maximumFractionDigits: currency === "KRW" ? 0 : 2,
+  }).format(Number(value));
+}
+
+function formatCompactMoney(value, currency) {
+  if (!Number.isFinite(Number(value))) return "—";
+  return new Intl.NumberFormat(currency === "KRW" ? "ko-KR" : "en-US", {
+    style: "currency",
+    currency: currency || "USD",
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(Number(value));
+}
+
+function FcfValuation({ valuation }) {
+  if (!valuation?.available) {
+    return (
+      <section className="fcf-valuation fcf-unavailable">
+        <div>
+          <span className="result-label">FCF 적정가치</span>
+          <h3>현재 데이터로는 계산하지 않았어요</h3>
+        </div>
+        <p>
+          {valuation?.reason ||
+            "최소 3개년 FCFF와 현재가·시가총액 데이터가 모두 있어야 계산할 수 있어요."}
+          {valuation?.historyYears != null &&
+            ` 현재 계산 가능한 연도는 ${valuation.historyYears}개입니다.`}
+        </p>
+      </section>
+    );
+  }
+
+  const isFcff = valuation.modelLevel === "fcff";
+  return (
+    <section className="fcf-valuation">
+      <div className="fcf-heading">
+        <div>
+          <span className="result-label">
+            {isFcff ? "5년 기업 FCFF 할인모형" : "5년 FCF 할인모형"}
+          </span>
+          <h3>
+            {isFcff
+              ? "사업가치와 순부채를 반영한 3가지 적정가치"
+              : "현금흐름으로 본 3가지 적정가치"}
+          </h3>
+        </div>
+        <div className="fcf-current-price">
+          <small>현재가</small>
+          <strong>
+            {formatValuationMoney(valuation.currentPrice, valuation.currency)}
+          </strong>
+        </div>
+      </div>
+
+      <div className="fcf-scenario-grid">
+        {valuation.scenarios.map((scenario) => {
+          const favorable = scenario.upsidePct >= 0;
+          return (
+            <article
+              className={`fcf-scenario fcf-${scenario.id}`}
+              key={scenario.id}
+            >
+              <span>{scenario.label} 시나리오</span>
+              <strong>
+                {formatValuationMoney(scenario.fairValue, valuation.currency)}
+              </strong>
+              <em className={favorable ? "fcf-upside" : "fcf-downside"}>
+                현재가 대비 {scenario.upsidePct > 0 ? "+" : ""}
+                {scenario.upsidePct}%
+              </em>
+              <dl>
+                <div>
+                  <dt>5년 성장률</dt>
+                  <dd>{(scenario.growthRate * 100).toFixed(0)}%</dd>
+                </div>
+                <div>
+                  <dt>{isFcff ? "WACC" : "할인율"}</dt>
+                  <dd>
+                    {(
+                      (scenario.wacc ?? scenario.discountRate) * 100
+                    ).toFixed(1)}
+                    %
+                  </dd>
+                </div>
+                <div>
+                  <dt>영구성장률</dt>
+                  <dd>{(scenario.terminalGrowthRate * 100).toFixed(0)}%</dd>
+                </div>
+              </dl>
+            </article>
+          );
+        })}
+      </div>
+
+      {isFcff && (
+        <>
+          <div className="fcff-history">
+            <div className="fcff-section-head">
+              <strong>연도별 FCFF</strong>
+              <span>
+                성장 안정성 {valuation.growth.stabilityScore}/100 · 기준 성장률{" "}
+                {(valuation.growth.baseGrowth * 100).toFixed(1)}%
+              </span>
+            </div>
+            <div className="fcff-history-grid">
+              {valuation.history.map((row) => (
+                <div key={row.year}>
+                  <small>{row.year}</small>
+                  <strong>
+                    {formatCompactMoney(row.fcff, valuation.currency)}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="fcff-assumptions">
+            <div>
+              <small>기준 FCFF</small>
+              <strong>
+                {formatCompactMoney(valuation.baseFcff, valuation.currency)}
+              </strong>
+              <span>{valuation.baseFcffBasis}</span>
+            </div>
+            <div>
+              <small>기준 WACC</small>
+              <strong>{(valuation.wacc.wacc * 100).toFixed(2)}%</strong>
+              <span>
+                무위험금리 {(valuation.wacc.riskFreeRate * 100).toFixed(2)}% ·
+                베타 {valuation.wacc.beta}
+              </span>
+            </div>
+            <div>
+              <small>현금 − 이자부채</small>
+              <strong>
+                {formatCompactMoney(
+                  valuation.capitalAdjustment.cash -
+                    valuation.capitalAdjustment.totalDebt,
+                  valuation.currency
+                )}
+              </strong>
+              <span>기업가치에서 주주가치로 조정</span>
+            </div>
+          </div>
+        </>
+      )}
+
+      <div className="fcf-footnote">
+        {!isFcff && (
+          <span>
+            기준 주당 FCF{" "}
+            <strong>
+              {formatValuationMoney(valuation.fcfPerShare, valuation.currency)}
+            </strong>
+          </span>
+        )}
+        <span>출처: {valuation.source}</span>
+        <span>기준일: {valuation.asOf || "제공처 최신값"}</span>
+        {valuation.sourceBasis && <span>계산: {valuation.sourceBasis}</span>}
+        {isFcff && valuation.wacc.riskFreeAsOf && (
+          <span>
+            무위험금리: {valuation.wacc.riskFreeSource || "FRED"} ·{" "}
+            {valuation.wacc.riskFreeAsOf}
+          </span>
+        )}
+      </div>
+      <p className="indicator-desc">{valuation.caveat}</p>
+      <p className="fcf-warning">
+        적정가치는 가정에 민감한 참고 범위이며 투자 권유나 목표주가가 아닙니다.
+      </p>
+    </section>
+  );
+}
+
 // ─── 4단계 미시경제 렌더링 ───────────────────────────────────
 function MicroAnalysis({ micro, stock }) {
   const isKr = micro.market === "kr";
@@ -401,8 +599,13 @@ function MicroAnalysis({ micro, stock }) {
     <div>
       {/* 동종기업 비교 (한국은 아직 미지원) */}
       <h3 style={{ fontSize: 15, marginBottom: 8 }}>업종/동종기업 비교</h3>
-      {isKr ? (
-        <p className="indicator-desc">한국 종목은 동종기업 비교가 아직 준비 중이에요.</p>
+      {isKr && micro.peerAvgPer != null ? (
+        <p>
+          {micro.peerPerBasis || "동일 업종"} PER <strong>{micro.peerAvgPer}</strong> vs 이 종목 PER{" "}
+          <strong>{stock.per ?? "데이터 없음"}</strong>
+        </p>
+      ) : isKr ? (
+        <p className="indicator-desc">업종 분류 또는 비교 가능한 양수 PER 데이터가 부족해요.</p>
       ) : micro.peerAvgPer != null ? (
         <>
           <p>
@@ -423,18 +626,36 @@ function MicroAnalysis({ micro, stock }) {
         <p className="indicator-desc">동종기업 데이터를 가져오지 못했어요.</p>
       )}
 
-      {/* 한국만: DART 재무비율 (재무제표 원본에서 직접 계산) */}
-      {isKr && (
+      {/* 지표별 주 소스와 Yahoo fallback 결과 */}
+      {micro.financials && (
         <>
-          <h3 style={{ fontSize: 15, margin: "16px 0 8px" }}>재무비율 (DART {micro.financials?.year}년 사업보고서)</h3>
-          {micro.financials ? (
-            <p className="indicator-desc">
-              GPM {micro.financials.gpm ?? "-"}% · 영업이익률 {micro.financials.opMargin ?? "-"}% ·
-              순이익률 {micro.financials.niMargin ?? "-"}% · ROE {micro.financials.roe ?? "-"}% ·
-              부채비율 {micro.financials.debtRatio != null ? (micro.financials.debtRatio * 100).toFixed(0) + "%" : "-"}
-            </p>
-          ) : (
-            <p className="indicator-desc">재무제표 데이터를 가져오지 못했어요.</p>
+          <h3 style={{ fontSize: 15, margin: "16px 0 8px" }}>
+            재무비율과 데이터 출처 {micro.financials?.year ? `(${micro.financials.year}년)` : ""}
+          </h3>
+          <div className="indicator-grid">
+            {[
+              ["gpm", "GPM", "%"], ["opMargin", "영업이익률", "%"],
+              ["niMargin", "순이익률", "%"], ["roe", "ROE", "%"],
+              ["roic", "ROIC", "%"], ["currentRatio", "유동비율", "%"],
+              ["quickRatio", "당좌비율", "%"], ["peg", "PEG", ""],
+              ["pfcf", "P/FCF", ""], ["beta", "베타", ""],
+            ].map(([key, label, unit]) => {
+              const meta = micro.metricMetadata?.[key];
+              return (
+                <div className="indicator-card" key={key}>
+                  <strong>{label}</strong>
+                  <div>{micro.financials[key] != null ? `${micro.financials[key]}${unit}` : "데이터 없음"}</div>
+                  {meta && (
+                    <small>
+                      {meta.source} · {meta.metricBasis} · {meta.asOf || "기준일 미제공"}
+                    </small>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {micro.yahooSymbol && (
+            <p className="indicator-desc">Yahoo 보조 조회 심볼: {micro.yahooSymbol}</p>
           )}
         </>
       )}

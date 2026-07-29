@@ -1,54 +1,67 @@
 import {
-  LineChart,
+  CartesianGrid,
+  Legend,
   Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
 } from "recharts";
 
-// data 형식 예시:
-// [
-//   { date: "2020-01-01", strategy: 0, benchmark: 0 },
-//   { date: "2020-02-01", strategy: 3.2, benchmark: 1.5 },
-//   ...
-// ]
-// strategy/benchmark 값은 "누적 수익률(%)" 기준
-
-function EquityCurveChart({ data, benchmarkLabel }) {
-  if (!data || data.length === 0) return null;
-
+function EquityCurveChart({ data, mode = "return" }) {
+  if (!data?.length) return null;
+  const drawdown = mode === "drawdown";
   return (
     <ResponsiveContainer width="100%" height={320}>
-      <LineChart data={data} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-        <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-        <YAxis
-          tick={{ fontSize: 11 }}
-          tickFormatter={(v) => `${v}%`}
+      <LineChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="#e8eaf0" />
+        <XAxis dataKey="date" minTickGap={45} tick={{ fontSize: 11 }} />
+        <YAxis tickFormatter={(value) => `${value.toFixed(0)}%`} tick={{ fontSize: 11 }} />
+        <Tooltip
+          labelFormatter={(label) => `날짜 ${label}`}
+          formatter={(value, name) => [`${Number(value).toFixed(2)}%`, name]}
         />
-        <Tooltip formatter={(value) => `${value.toFixed(2)}%`} />
         <Legend />
-        <Line
-          type="monotone"
-          dataKey="strategy"
-          name="전략 수익률"
-          stroke="#6d5bd0"
-          strokeWidth={2}
-          dot={false}
-        />
-        {benchmarkLabel && (
+        <ReferenceLine y={0} stroke="#a8afbd" />
+        {drawdown ? (
           <Line
             type="monotone"
-            dataKey="benchmark"
-            name={benchmarkLabel}
-            stroke="#999"
+            dataKey="drawdown"
+            name="낙폭"
+            stroke="#dc5964"
             strokeWidth={2}
-            strokeDasharray="4 4"
             dot={false}
           />
+        ) : (
+          <>
+            <Line
+              type="monotone"
+              dataKey="strategy"
+              name="전략 순수익률"
+              stroke="#5a4fcf"
+              strokeWidth={2.4}
+              dot={false}
+            />
+            <Line
+              type="monotone"
+              dataKey="grossStrategy"
+              name="비용 차감 전"
+              stroke="#9b92df"
+              strokeWidth={1.2}
+              dot={false}
+            />
+            <Line
+              type="monotone"
+              dataKey="benchmark"
+              name="KOSPI 200 ETF"
+              stroke="#687386"
+              strokeWidth={1.7}
+              strokeDasharray="5 4"
+              dot={false}
+            />
+          </>
         )}
       </LineChart>
     </ResponsiveContainer>

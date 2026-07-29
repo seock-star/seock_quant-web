@@ -1,11 +1,11 @@
 import { useState, useEffect } from "react";
-import { httpsCallable } from "firebase/functions";
-import { functions } from "../firebase";
+import { cachedCallable } from "../utils/callableCache";
 import { INDICATORS, evaluateStatus, calculateOverallRisk } from "../indicators";
 import RiskGauge from "../components/RiskGauge";
+import MarketHistoryChart from "../components/MarketHistoryChart";
 
 // 직접 입력하는 지표들의 기본값 (처음 접속했을 때 보여줄 초기값)
-const MANUAL_DEFAULTS = { mcclellan: 0, ismPmi: 50, fearGreed: 50 };
+const MANUAL_DEFAULTS = { ismPmi: null, fearGreed: null };
 
 const STATUS_COLOR = {
   safe: "#2e9e44",
@@ -21,16 +21,23 @@ function CrisisPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [asOf, setAsOf] = useState(null);
+  const [historyKey, setHistoryKey] = useState("vix");
+  const [historyData, setHistoryData] = useState(null);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState("");
 
   // ─── 오늘 날짜 기준 실제 데이터 가져오기 (FRED) ─────────────
   const fetchData = async () => {
     setLoading(true);
     setError(null);
     try {
-      const getMarketIndicators = httpsCallable(functions, "getMarketIndicators");
-      const res = await getMarketIndicators();
-      setAutoValues(res.data);
-      setAsOf(res.data.asOf);
+      const data = await cachedCallable(
+        "getMarketIndicators",
+        {},
+        { ttlMs: 30 * 60 * 1000, persist: true }
+      );
+      setAutoValues(data);
+      setAsOf(data.asOf);
     } catch (e) {
       setError(e.message || "데이터를 가져오지 못했어요.");
     }
@@ -38,11 +45,29 @@ function CrisisPage() {
   };
 
   useEffect(() => {
-    fetchData();
+    const timer = window.setTimeout(fetchData, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      cachedCallable(
+        "getMarketIndicatorHistory",
+        { key: historyKey },
+        { ttlMs: 6 * 60 * 60 * 1000, persist: true }
+      ).then(setHistoryData).catch((historyFetchError) => {
+        setHistoryData(null);
+        setHistoryError(historyFetchError.message || "과거 데이터를 불러오지 못했습니다.");
+      }).finally(() => setHistoryLoading(false));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [historyKey]);
+
   const handleManualChange = (key, value) => {
-    setManualValues((prev) => ({ ...prev, [key]: Number(value) }));
+    setManualValues((prev) => ({
+      ...prev,
+      [key]: value === "" ? null : Number(value),
+    }));
   };
 
   // 자동으로 가져온 값 + 직접 입력한 값을 합쳐서 하나로 사용.
@@ -51,8 +76,12 @@ function CrisisPage() {
   if (autoValues && autoValues.fearGreed == null) {
     values.fearGreed = manualValues.fearGreed;
   }
+  if (autoValues && autoValues.ismPmi == null) {
+    values.ismPmi = manualValues.ismPmi;
+  }
   // fearGreed 자동조회가 실패했는지 여부 (화면에 입력칸을 보여줄지 판단)
   const fearGreedFailed = autoValues != null && autoValues.fearGreed == null;
+  const ismPmiFailed = autoValues != null && autoValues.ismPmi == null;
 
   // 장단기 금리차 재역전(Un-inversion) 감지 시, 원래 기준과 무관하게 '위험'으로 강제 표시
   const statusOverrides = {};
@@ -95,10 +124,13 @@ function CrisisPage() {
         <div className="card">
           <RiskGauge score={overall.avg} label={overall.label} />
           <div className="avg-score-display">
-            평균 위험 점수: <strong>{overall.avg.toFixed(2)}</strong> / 2.00
+            가중 위험 점수: <strong>{overall.avg.toFixed(2)}</strong> / 2.00
+            <span className="metric-explain">
+              {" "}(확보 데이터 비중 {overall.availableWeight}%)
+            </span>
           </div>
           <p className="metric-explain" style={{ marginTop: 12 }}>
-            각 지표를 안전(0)/주의(1)/위험(2)으로 점수화한 뒤 평균낸 값이에요.
+            각 지표를 안전(0)/주의(1)/위험(2)으로 점수화한 뒤 중요도를 반영한 값이에요.
             평균 0.6 미만이면 안전, 1.2 미만이면 주의, 그 이상이면 위험 구간이에요.
             지표 하나만으로 판단하지 말고, 여러 지표가 동시에 악화되는지 함께 보는 게 중요해요.
           </p>
@@ -106,6 +138,45 @@ function CrisisPage() {
       )}
 
       {/* ─── 지표별 카드 ─── */}
+      <section className="card crisis-history-section">
+        <div className="analysis-card-head">
+          <div>
+            <span className="eyebrow">HISTORY & CRISIS COMPARISON</span>
+            <h2>과거 위기 때는 어땠을까?</h2>
+            <p className="metric-explain">최근 5년 흐름과 2008·2020·2022년 충격 시점의 값을 비교합니다.</p>
+          </div>
+          <select value={historyKey} onChange={(event) => {
+            setHistoryLoading(true);
+            setHistoryError("");
+            setHistoryKey(event.target.value);
+          }}>
+            {INDICATORS.filter((indicator) => [
+              "vix", "yieldSpread", "highYieldSpread", "unemployment",
+              "cardDelinquency", "m2Growth", "cpi", "pce", "ppi",
+              "nfci", "financialStress",
+            ].includes(indicator.key)).map((indicator) =>
+              <option key={indicator.key} value={indicator.key}>{indicator.label}</option>)}
+          </select>
+        </div>
+        {historyLoading && <div className="preview-state">과거 시계열을 불러오는 중...</div>}
+        {historyError && <div className="preview-state error">{historyError}</div>}
+        {historyData?.supported && <>
+          <MarketHistoryChart
+            data={historyData.history}
+            unit={INDICATORS.find((indicator) => indicator.key === historyKey)?.unit || ""}
+          />
+          <div className="crisis-event-comparison">
+            {historyData.events.map((event) => <article key={event.id}>
+              <span>{event.label}</span><small>{event.observationDate}</small>
+              <strong>{event.value == null ? "-" : Number(event.value).toFixed(2)}</strong>
+            </article>)}
+            <article className="current"><span>현재</span><small>{historyData.current?.date}</small>
+              <strong>{historyData.current?.value == null ? "-" : Number(historyData.current.value).toFixed(2)}</strong></article>
+          </div>
+          <p className="metric-explain">출처: FRED · 시계열 코드 {historyData.seriesId}. 발표 주기에 따라 비교일과 실제 관측일이 다를 수 있습니다.</p>
+        </>}
+      </section>
+
       <div className="indicator-grid">
         {INDICATORS.map((ind) => {
           const value = values[ind.key];
@@ -123,26 +194,36 @@ function CrisisPage() {
                 </span>
               </div>
 
-              {ind.source === "manual" || (ind.key === "fearGreed" && fearGreedFailed) ? (
+              {(ind.key === "ismPmi" && ismPmiFailed) ||
+              (ind.key === "fearGreed" && fearGreedFailed) ? (
                 <>
                   <input
                     type="number"
                     className="manual-input"
-                    value={manualValues[ind.key]}
+                    value={manualValues[ind.key] ?? ""}
                     onChange={(e) => handleManualChange(ind.key, e.target.value)}
+                    placeholder={ind.key === "ismPmi" ? "최신 ISM PMI 입력" : "CNN 값 입력"}
                   />
                   <span className="manual-tag">
-                    {ind.key === "fearGreed" ? "자동조회 실패 - 직접 입력" : "직접 입력"}
+                    {ind.key === "fearGreed"
+                      ? "CNN 자동조회 실패 · 직접 입력 가능"
+                      : "라이선스 필요 · 직접 입력"}
                   </span>
                 </>
               ) : (
                 <>
                   <div className="indicator-value">
-                    {value != null ? `${value}${ind.unit}` : "불러오는 중..."}
+                    {value != null ? `${value}${ind.unit}` : "데이터 없음"}
                   </div>
                   {autoValues?.dates?.[ind.key] && (
                     <span className="indicator-date">
                       기준: {autoValues.dates[ind.key]}
+                    </span>
+                  )}
+                  {autoValues?.sources?.[ind.key] && (
+                    <span className="indicator-date">
+                      출처: {autoValues.sources[ind.key]}
+                      {autoValues?.stale?.[ind.key] ? " · 최근 성공값" : ""}
                     </span>
                   )}
                 </>
@@ -164,9 +245,10 @@ function CrisisPage() {
       <div className="card">
         <h2>📐 판단 근거 및 가중치</h2>
         <p className="metric-explain">
-          지금은 지표 {INDICATORS.length}개를 <strong>전부 동일한 비중(각 약 {(100 / INDICATORS.length).toFixed(2)}%)</strong>으로 평균내고 있어요.
-          특정 지표가 더 중요하다고 보시면 아래 표를 참고해서 나중에 가중치를 다르게 조정할 수도 있어요.
-          (값을 못 가져온 지표는 계산에서 자동으로 빠지고, 나머지끼리 다시 균등 배분돼요.)
+          장기 가치투자자의 원금손실 위험 관점에서 신용·유동성과 경기지표를 가장 크게,
+          단기 심리와 서로 중복되는 물가·옵션 지표를 작게 반영했어요.
+          CNN 지수는 VIX·시장 폭·풋/콜·하이일드 정보를 이미 포함하므로 중복 계산을 막기 위해 3%만 배정합니다.
+          값이 없는 지표는 계산에서 빠지고, 확보된 지표의 가중치 합으로 다시 나눕니다.
         </p>
         <table className="screener-table">
           <thead>
@@ -182,7 +264,7 @@ function CrisisPage() {
             {INDICATORS.map((ind) => (
               <tr key={ind.key}>
                 <td>{ind.label}</td>
-                <td>1/{INDICATORS.length} (약 {(100 / INDICATORS.length).toFixed(2)}%)</td>
+                <td>{ind.weight}%</td>
                 <td>{ind.direction === "high" ? "높을수록 위험" : "낮을수록 위험"}</td>
                 <td>
                   {ind.thresholds.caution}
@@ -198,7 +280,7 @@ function CrisisPage() {
         </table>
         <p className="metric-explain" style={{ marginTop: 14 }}>
           <strong>계산 방식</strong>: 지표별로 안전=0점, 주의=1점, 위험=2점을 매긴 뒤
-          전체 지표 점수를 산술평균해요. 평균이 0.6 미만이면 안전, 0.6~1.2 미만이면 주의,
+          각 비중을 곱해 가중평균해요. 평균이 0.6 미만이면 안전, 0.6~1.2 미만이면 주의,
           1.2 이상이면 위험으로 분류해요. (경기침체를 정확히 예측하는 공식이 아니라,
           여러 거시지표를 한눈에 보기 위한 참고용 도구예요.)
         </p>
