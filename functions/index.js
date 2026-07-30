@@ -618,8 +618,26 @@ async function fetchFredSeries(seriesId, limit = 13) {
   const apiKey = process.env.FRED_API_KEY;
   const url = `https://api.stlouisfed.org/fred/series/observations?series_id=${seriesId}&api_key=${apiKey}&file_type=json&sort_order=desc&limit=${limit}`;
   const res = await fetchWithTimeout(url);
-  const json = await res.json();
+  const body = await res.text();
+  if (!res.ok) throw new Error(`FRED ${seriesId} response ${res.status}`);
+  let json;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    throw new Error(
+      `FRED ${seriesId} returned non-JSON content (${res.headers.get("content-type") || "unknown"})`
+    );
+  }
   return json.observations || [];
+}
+
+async function settleMarketMetric(label, operation, fallback) {
+  try {
+    return await operation();
+  } catch (error) {
+    console.warn(`${label} market metric unavailable:`, error.message);
+    return fallback;
+  }
 }
 
 function toNumber(v) {
@@ -634,17 +652,22 @@ async function getLatestRaw(seriesId) {
 }
 
 async function getYoY(seriesId) {
-  const obs = await fetchFredSeries(seriesId, 13);
-  if (obs.length < 2) return { value: null, date: null };
-  const latest = toNumber(obs[0].value);
-  const yearAgo = toNumber(obs[obs.length - 1].value);
-  if (latest == null || yearAgo == null || yearAgo === 0) {
-    return { value: null, date: obs[0].date };
+  try {
+    const obs = await fetchFredSeries(seriesId, 13);
+    if (obs.length < 2) return { value: null, date: null };
+    const latest = toNumber(obs[0].value);
+    const yearAgo = toNumber(obs[obs.length - 1].value);
+    if (latest == null || yearAgo == null || yearAgo === 0) {
+      return { value: null, date: obs[0].date };
+    }
+    return {
+      value: +(((latest - yearAgo) / yearAgo) * 100).toFixed(2),
+      date: obs[0].date,
+    };
+  } catch (error) {
+    console.warn(`FRED ${seriesId} YoY unavailable:`, error.message);
+    return { value: null, date: null };
   }
-  return {
-    value: +(((latest - yearAgo) / yearAgo) * 100).toFixed(2),
-    date: obs[0].date,
-  };
 }
 
 // 장단기 금리차(10Y-2Y) 재역전(Un-inversion) 감지
@@ -1111,22 +1134,56 @@ async function collectUsMarketIndicators() {
       "ismPmi",
     ];
 
+    const empty = { value: null, date: null };
     const results = await Promise.all([
-      getLatestRaw("VIXCLS"),
-      getYieldSpreadWithUnInversion(),
-      getLatestRaw("BAMLH0A0HYM2"),
-      getLatestRaw("UNRATE"),
-      getLatestRaw("DRCCLACBS"),
-      getYoY("M2SL"),
-      getYoY("CPIAUCSL"),
-      getYoY("PCEPI"),
+      settleMarketMetric("VIX", () => getLatestRaw("VIXCLS"), empty),
+      settleMarketMetric(
+        "yield spread",
+        getYieldSpreadWithUnInversion,
+        { ...empty, unInverted: false }
+      ),
+      settleMarketMetric(
+        "high yield spread",
+        () => getLatestRaw("BAMLH0A0HYM2"),
+        empty
+      ),
+      settleMarketMetric("unemployment", () => getLatestRaw("UNRATE"), empty),
+      settleMarketMetric(
+        "card delinquency",
+        () => getLatestRaw("DRCCLACBS"),
+        empty
+      ),
+      settleMarketMetric("M2 growth", () => getYoY("M2SL"), empty),
+      settleMarketMetric("CPI", () => getYoY("CPIAUCSL"), empty),
+      settleMarketMetric("PCE", () => getYoY("PCEPI"), empty),
       getYoY("PPIFID"), // PPI (최종수요 기준 - 뉴스에서 흔히 보는 헤드라인 PPI)
-      getFearGreedIndex(),
-      getDowMcClellanOscillator(),
-      getIsmManufacturingPmi(),
-      getCboePutCallRatios(),
-      getLatestRaw("NFCI"),
-      getLatestRaw("STLFSI4"),
+      settleMarketMetric("Fear & Greed", getFearGreedIndex, {
+        ...empty,
+        source: "unavailable",
+        stale: false,
+      }),
+      settleMarketMetric("McClellan", getDowMcClellanOscillator, {
+        ...empty,
+        source: "unavailable",
+        stale: false,
+      }),
+      settleMarketMetric("ISM PMI", getIsmManufacturingPmi, {
+        ...empty,
+        source: "unavailable",
+        stale: false,
+      }),
+      settleMarketMetric("put/call", getCboePutCallRatios, {
+        totalPutCall: null,
+        equityPutCall: null,
+        spxPutCall: null,
+        date: null,
+      }),
+      settleMarketMetric("NFCI", () => getLatestRaw("NFCI"), empty),
+      settleMarketMetric(
+        "financial stress",
+        () => getLatestRaw("STLFSI4"),
+        empty
+      ),
     ]);
 
     const values = {};
